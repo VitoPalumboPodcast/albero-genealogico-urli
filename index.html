@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="it">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow,noarchive">
+  <title>Famiglia Urli | Accesso protetto</title>
+  <style>
+    :root{--paper:#f3f0e8;--white:#fffef9;--ink:#222622;--muted:#676c66;--line:#c8c2b5;--green:#2f6b55;--red:#a44335;--dark:#26362f;--gold:#c79a45}
+    *{box-sizing:border-box}html,body{height:100%}body{margin:0;display:grid;place-items:center;color:var(--ink);background-color:var(--paper);background-image:radial-gradient(circle,rgba(55,65,58,.14) 1px,transparent 1.2px);background-size:24px 24px;font-family:Inter,"Segoe UI",Arial,sans-serif;letter-spacing:0}
+    main{width:min(440px,calc(100vw - 32px));background:var(--white);border:1px solid var(--line);border-top:6px solid var(--gold);box-shadow:0 20px 55px rgba(36,34,29,.18)}
+    header{display:flex;align-items:center;gap:15px;padding:27px 28px;color:var(--white);background:var(--dark)}
+    .crest{width:49px;height:58px;display:grid;place-items:center;flex:0 0 auto;border:1px solid rgba(255,255,255,.58);border-radius:26px 26px 7px 7px;font:700 27px/1 Georgia,serif}
+    header p{margin:0 0 4px;color:#dec990;font-size:10px;font-weight:800;text-transform:uppercase}h1{margin:0;font:700 32px/1 Georgia,serif}
+    form{padding:30px 28px 28px}label{display:block;margin-bottom:8px;color:var(--muted);font-size:11px;font-weight:900;text-transform:uppercase}input{width:100%;height:46px;padding:0 12px;border:1px solid var(--line);border-radius:0;background:#fff;font:inherit;outline:0}input:focus{border-color:var(--green);box-shadow:0 0 0 3px rgba(47,107,85,.15)}
+    button{width:100%;height:44px;margin-top:12px;border:0;border-radius:0;color:#fff;background:var(--green);font:800 14px/1 inherit;cursor:pointer}button:hover{background:#255843}button:disabled{opacity:.58;cursor:wait}
+    #message{min-height:20px;margin:13px 0 0;color:var(--red);font-size:13px}footer{padding:14px 28px;color:var(--muted);background:#ece7dc;border-top:1px solid var(--line);font-size:11px}
+  </style>
+</head>
+<body>
+  <main>
+    <header><span class="crest" aria-hidden="true">U</span><div><p>Billerio · Magnano in Riviera</p><h1>Famiglia Urli</h1></div></header>
+    <form id="unlock-form">
+      <label for="password">Password</label>
+      <input id="password" type="password" autocomplete="current-password" autofocus required>
+      <button id="unlock" type="submit">Apri l'albero</button>
+      <p id="message" role="alert" aria-live="polite"></p>
+    </form>
+    <footer>Contenuto genealogico cifrato · accesso riservato</footer>
+  </main>
+  <script src="vault.js"></script>
+  <script>
+    const decode = value => Uint8Array.from(atob(value), char => char.charCodeAt(0));
+    document.querySelector("#unlock-form").addEventListener("submit", async event => {
+      event.preventDefault();
+      const button = document.querySelector("#unlock");
+      const message = document.querySelector("#message");
+      button.disabled = true;
+      message.textContent = "";
+      try {
+        const material = await crypto.subtle.importKey("raw", new TextEncoder().encode(document.querySelector("#password").value), "PBKDF2", false, ["deriveKey"]);
+        const key = await crypto.subtle.deriveKey({name:"PBKDF2",salt:decode(URLI_VAULT.salt),iterations:URLI_VAULT.iterations,hash:"SHA-256"}, material, {name:"AES-GCM",length:256}, false, ["decrypt"]);
+        const plain = await crypto.subtle.decrypt({name:"AES-GCM",iv:decode(URLI_VAULT.iv)}, key, decode(URLI_VAULT.data));
+        document.open();
+        document.write(new TextDecoder().decode(plain));
+        document.close();
+      } catch {
+        message.textContent = "Password non corretta.";
+        document.querySelector("#password").select();
+      } finally {
+        button.disabled = false;
+      }
+    });
+  </script>
+</body>
+</html>
