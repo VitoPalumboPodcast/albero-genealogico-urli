@@ -38,11 +38,17 @@
       button.disabled = true;
       message.textContent = "";
       try {
-        const material = await crypto.subtle.importKey("raw", new TextEncoder().encode(document.querySelector("#password").value), "PBKDF2", false, ["deriveKey"]);
+        const passwordValue = document.querySelector("#password").value;
+        const encoder = new TextEncoder();
+        const material = await crypto.subtle.importKey("raw", encoder.encode(passwordValue), "PBKDF2", false, ["deriveKey"]);
         const key = await crypto.subtle.deriveKey({name:"PBKDF2",salt:decode(URLI_VAULT.salt),iterations:URLI_VAULT.iterations,hash:"SHA-256"}, material, {name:"AES-GCM",length:256}, false, ["decrypt"]);
         const plain = await crypto.subtle.decrypt({name:"AES-GCM",iv:decode(URLI_VAULT.iv)}, key, decode(URLI_VAULT.data));
+        const proofBytes = await crypto.subtle.digest("SHA-256", encoder.encode("urli-drive-upload-v1:" + passwordValue));
+        const proof = Array.from(new Uint8Array(proofBytes), byte => byte.toString(16).padStart(2, "0")).join("");
+        const html = new TextDecoder().decode(plain);
+        const proofTag = "<script>window.URLI_UPLOAD_PROOF=" + JSON.stringify(proof) + ";<\/script>";
         document.open();
-        document.write(new TextDecoder().decode(plain));
+        document.write(html.replace("</head>", proofTag + "</head>"));
         document.close();
       } catch {
         message.textContent = "Password non corretta.";
