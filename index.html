@@ -36,95 +36,97 @@
   </main>
   <script src="vault.js?v=935c8d475b57d6cd9e87d4452083480edb4c5664"></script>
   <script>
-    const LANGUAGE_KEY = "urli-tree-language";
-    const accessTranslations = {
-      "it": {
-        "title": "Famiglia Urli | Accesso protetto",
-        "family": "Famiglia Urli",
-        "language": "Lingua",
-        "password": "Password",
-        "open": "Apri l’albero",
-        "footer": "Contenuto genealogico cifrato · accesso riservato",
-        "wrongPassword": "Password non corretta."
-      },
-      "en": {
-        "title": "Urli Family | Protected access",
-        "family": "Urli Family",
-        "language": "Language",
-        "password": "Password",
-        "open": "Open the tree",
-        "footer": "Encrypted family tree · restricted access",
-        "wrongPassword": "Incorrect password."
-      },
-      "fr": {
-        "title": "Famille Urli | Accès protégé",
-        "family": "Famille Urli",
-        "language": "Langue",
-        "password": "Mot de passe",
-        "open": "Ouvrir l’arbre",
-        "footer": "Arbre généalogique chiffré · accès réservé",
-        "wrongPassword": "Mot de passe incorrect."
+    (() => {
+      const LANGUAGE_KEY = "urli-tree-language";
+      const accessTranslations = {
+        "it": {
+          "title": "Famiglia Urli | Accesso protetto",
+          "family": "Famiglia Urli",
+          "language": "Lingua",
+          "password": "Password",
+          "open": "Apri l’albero",
+          "footer": "Contenuto genealogico cifrato · accesso riservato",
+          "wrongPassword": "Password non corretta."
+        },
+        "en": {
+          "title": "Urli Family | Protected access",
+          "family": "Urli Family",
+          "language": "Language",
+          "password": "Password",
+          "open": "Open the tree",
+          "footer": "Encrypted family tree · restricted access",
+          "wrongPassword": "Incorrect password."
+        },
+        "fr": {
+          "title": "Famille Urli | Accès protégé",
+          "family": "Famille Urli",
+          "language": "Langue",
+          "password": "Mot de passe",
+          "open": "Ouvrir l’arbre",
+          "footer": "Arbre généalogique chiffré · accès réservé",
+          "wrongPassword": "Mot de passe incorrect."
+        }
+      };
+      const languageSelector = document.querySelector("#unlock-language");
+      const message = document.querySelector("#message");
+      try {
+        const language = localStorage.getItem(LANGUAGE_KEY);
+        if (Object.hasOwn(accessTranslations, language)) languageSelector.value = language;
+      } catch {
+        // The selector still works when storage is disabled.
       }
-    };
-    const languageSelector = document.querySelector("#unlock-language");
-    const message = document.querySelector("#message");
-    try {
-      const language = localStorage.getItem(LANGUAGE_KEY);
-      if (Object.hasOwn(accessTranslations, language)) languageSelector.value = language;
-    } catch {
-      // The selector still works when storage is disabled.
-    }
 
-    function translateAccess() {
-      const language = languageSelector.value;
-      const copy = accessTranslations[language];
-      document.documentElement.lang = language;
-      document.title = copy.title;
-      languageSelector.setAttribute("aria-label", copy.language);
-      document.querySelector("#family-name").textContent = copy.family;
-      document.querySelector('label[for="password"]').textContent = copy.password;
-      document.querySelector("#unlock").textContent = copy.open;
-      document.querySelector("#access-footer").textContent = copy.footer;
-      if (message.textContent) message.textContent = copy.wrongPassword;
-    }
+      function translateAccess() {
+        const language = languageSelector.value;
+        const copy = accessTranslations[language];
+        document.documentElement.lang = language;
+        document.title = copy.title;
+        languageSelector.setAttribute("aria-label", copy.language);
+        document.querySelector("#family-name").textContent = copy.family;
+        document.querySelector('label[for="password"]').textContent = copy.password;
+        document.querySelector("#unlock").textContent = copy.open;
+        document.querySelector("#access-footer").textContent = copy.footer;
+        if (message.textContent) message.textContent = copy.wrongPassword;
+      }
 
-    languageSelector.addEventListener("change", () => {
+      languageSelector.addEventListener("change", () => {
+        translateAccess();
+        try {
+          localStorage.setItem(LANGUAGE_KEY, languageSelector.value);
+        } catch {
+          // The current selection is passed to the unlocked tree.
+        }
+      });
       translateAccess();
-      try {
-        localStorage.setItem(LANGUAGE_KEY, languageSelector.value);
-      } catch {
-        // The current selection is passed to the unlocked tree.
-      }
-    });
-    translateAccess();
 
-    const decode = value => Uint8Array.from(atob(value), char => char.charCodeAt(0));
-    document.querySelector("#unlock-form").addEventListener("submit", async event => {
-      event.preventDefault();
-      const button = document.querySelector("#unlock");
-      button.disabled = true;
-      message.textContent = "";
-      try {
-        const passwordValue = document.querySelector("#password").value;
-        const encoder = new TextEncoder();
-        const material = await crypto.subtle.importKey("raw", encoder.encode(passwordValue), "PBKDF2", false, ["deriveKey"]);
-        const key = await crypto.subtle.deriveKey({name:"PBKDF2",salt:decode(URLI_VAULT.salt),iterations:URLI_VAULT.iterations,hash:"SHA-256"}, material, {name:"AES-GCM",length:256}, false, ["decrypt"]);
-        const plain = await crypto.subtle.decrypt({name:"AES-GCM",iv:decode(URLI_VAULT.iv)}, key, decode(URLI_VAULT.data));
-        const proofBytes = await crypto.subtle.digest("SHA-256", encoder.encode("urli-drive-upload-v1:" + passwordValue));
-        const proof = Array.from(new Uint8Array(proofBytes), byte => byte.toString(16).padStart(2, "0")).join("");
-        const html = new TextDecoder().decode(plain);
-        const proofTag = "<script>window.URLI_UPLOAD_PROOF=" + JSON.stringify(proof) +
-          ";window.URLI_INITIAL_LANGUAGE=" + JSON.stringify(languageSelector.value) + ";<\/script>";
-        document.open();
-        document.write(html.replace("</head>", proofTag + "</head>"));
-        document.close();
-      } catch {
-        message.textContent = accessTranslations[languageSelector.value].wrongPassword;
-        document.querySelector("#password").select();
-      } finally {
-        button.disabled = false;
-      }
-    });
+      const decode = value => Uint8Array.from(atob(value), char => char.charCodeAt(0));
+      document.querySelector("#unlock-form").addEventListener("submit", async event => {
+        event.preventDefault();
+        const button = document.querySelector("#unlock");
+        button.disabled = true;
+        message.textContent = "";
+        try {
+          const passwordValue = document.querySelector("#password").value;
+          const encoder = new TextEncoder();
+          const material = await crypto.subtle.importKey("raw", encoder.encode(passwordValue), "PBKDF2", false, ["deriveKey"]);
+          const key = await crypto.subtle.deriveKey({name:"PBKDF2",salt:decode(URLI_VAULT.salt),iterations:URLI_VAULT.iterations,hash:"SHA-256"}, material, {name:"AES-GCM",length:256}, false, ["decrypt"]);
+          const plain = await crypto.subtle.decrypt({name:"AES-GCM",iv:decode(URLI_VAULT.iv)}, key, decode(URLI_VAULT.data));
+          const proofBytes = await crypto.subtle.digest("SHA-256", encoder.encode("urli-drive-upload-v1:" + passwordValue));
+          const proof = Array.from(new Uint8Array(proofBytes), byte => byte.toString(16).padStart(2, "0")).join("");
+          const html = new TextDecoder().decode(plain);
+          const proofTag = "<script>window.URLI_UPLOAD_PROOF=" + JSON.stringify(proof) +
+            ";window.URLI_INITIAL_LANGUAGE=" + JSON.stringify(languageSelector.value) + ";<\/script>";
+          document.open();
+          document.write(html.replace("</head>", proofTag + "</head>"));
+          document.close();
+        } catch {
+          message.textContent = accessTranslations[languageSelector.value].wrongPassword;
+          document.querySelector("#password").select();
+        } finally {
+          button.disabled = false;
+        }
+      });
+    })();
   </script>
 </body>
 </html>
