@@ -14,27 +14,94 @@
     header p{margin:0 0 4px;color:#dec990;font-size:10px;font-weight:800;text-transform:uppercase}h1{margin:0;font:700 32px/1 Georgia,serif}
     form{padding:30px 28px 28px}label{display:block;margin-bottom:8px;color:var(--muted);font-size:11px;font-weight:900;text-transform:uppercase}input{width:100%;height:46px;padding:0 12px;border:1px solid var(--line);border-radius:0;background:#fff;font:inherit;outline:0}input:focus{border-color:var(--green);box-shadow:0 0 0 3px rgba(47,107,85,.15)}
     button{width:100%;height:44px;margin-top:12px;border:0;border-radius:0;color:#fff;background:var(--green);font:800 14px/1 inherit;cursor:pointer}button:hover{background:#255843}button:disabled{opacity:.58;cursor:wait}
+    #unlock-language{display:block;margin:0 0 16px auto;max-width:100%;min-height:36px;padding:4px 8px;border:1px solid var(--line);border-radius:0;color:var(--ink);background:var(--white);font:inherit;font-size:13px}
     #message{min-height:20px;margin:13px 0 0;color:var(--red);font-size:13px}footer{padding:14px 28px;color:var(--muted);background:#ece7dc;border-top:1px solid var(--line);font-size:11px}
   </style>
 </head>
 <body>
   <main>
-    <header><span class="crest" aria-hidden="true">U</span><div><p>Billerio · Magnano in Riviera</p><h1>Famiglia Urli</h1></div></header>
+    <header><span class="crest" aria-hidden="true">U</span><div><p>Billerio · Magnano in Riviera</p><h1 id="family-name">Famiglia Urli</h1></div></header>
     <form id="unlock-form">
+      <select id="unlock-language" aria-label="Lingua">
+        <option value="it" lang="it">Italiano</option>
+        <option value="en" lang="en">English</option>
+        <option value="fr" lang="fr">Français</option>
+      </select>
       <label for="password">Password</label>
       <input id="password" type="password" autocomplete="current-password" autofocus required>
       <button id="unlock" type="submit">Apri l'albero</button>
       <p id="message" role="alert" aria-live="polite"></p>
     </form>
-    <footer>Contenuto genealogico cifrato · accesso riservato</footer>
+    <footer id="access-footer">Contenuto genealogico cifrato · accesso riservato</footer>
   </main>
-  <script src="vault.js?v=3be8ee0fa0c4bf5aeaaf3d57a649681446e7a72e"></script>
+  <script src="vault.js?v=935c8d475b57d6cd9e87d4452083480edb4c5664"></script>
   <script>
+    const LANGUAGE_KEY = "urli-tree-language";
+    const accessTranslations = {
+      "it": {
+        "title": "Famiglia Urli | Accesso protetto",
+        "family": "Famiglia Urli",
+        "language": "Lingua",
+        "password": "Password",
+        "open": "Apri l’albero",
+        "footer": "Contenuto genealogico cifrato · accesso riservato",
+        "wrongPassword": "Password non corretta."
+      },
+      "en": {
+        "title": "Urli Family | Protected access",
+        "family": "Urli Family",
+        "language": "Language",
+        "password": "Password",
+        "open": "Open the tree",
+        "footer": "Encrypted family tree · restricted access",
+        "wrongPassword": "Incorrect password."
+      },
+      "fr": {
+        "title": "Famille Urli | Accès protégé",
+        "family": "Famille Urli",
+        "language": "Langue",
+        "password": "Mot de passe",
+        "open": "Ouvrir l’arbre",
+        "footer": "Arbre généalogique chiffré · accès réservé",
+        "wrongPassword": "Mot de passe incorrect."
+      }
+    };
+    const languageSelector = document.querySelector("#unlock-language");
+    const message = document.querySelector("#message");
+    try {
+      const language = localStorage.getItem(LANGUAGE_KEY);
+      if (Object.hasOwn(accessTranslations, language)) languageSelector.value = language;
+    } catch {
+      // The selector still works when storage is disabled.
+    }
+
+    function translateAccess() {
+      const language = languageSelector.value;
+      const copy = accessTranslations[language];
+      document.documentElement.lang = language;
+      document.title = copy.title;
+      languageSelector.setAttribute("aria-label", copy.language);
+      document.querySelector("#family-name").textContent = copy.family;
+      document.querySelector('label[for="password"]').textContent = copy.password;
+      document.querySelector("#unlock").textContent = copy.open;
+      document.querySelector("#access-footer").textContent = copy.footer;
+      if (message.textContent) message.textContent = copy.wrongPassword;
+    }
+
+    languageSelector.addEventListener("change", () => {
+      translateAccess();
+      try {
+        localStorage.setItem(LANGUAGE_KEY, languageSelector.value);
+      } catch {
+        // The current selection is passed to the unlocked tree.
+      }
+    });
+    translateAccess();
+
     const decode = value => Uint8Array.from(atob(value), char => char.charCodeAt(0));
     document.querySelector("#unlock-form").addEventListener("submit", async event => {
       event.preventDefault();
       const button = document.querySelector("#unlock");
-      const message = document.querySelector("#message");
       button.disabled = true;
       message.textContent = "";
       try {
@@ -46,12 +113,13 @@
         const proofBytes = await crypto.subtle.digest("SHA-256", encoder.encode("urli-drive-upload-v1:" + passwordValue));
         const proof = Array.from(new Uint8Array(proofBytes), byte => byte.toString(16).padStart(2, "0")).join("");
         const html = new TextDecoder().decode(plain);
-        const proofTag = "<script>window.URLI_UPLOAD_PROOF=" + JSON.stringify(proof) + ";<\/script>";
+        const proofTag = "<script>window.URLI_UPLOAD_PROOF=" + JSON.stringify(proof) +
+          ";window.URLI_INITIAL_LANGUAGE=" + JSON.stringify(languageSelector.value) + ";<\/script>";
         document.open();
         document.write(html.replace("</head>", proofTag + "</head>"));
         document.close();
       } catch {
-        message.textContent = "Password non corretta.";
+        message.textContent = accessTranslations[languageSelector.value].wrongPassword;
         document.querySelector("#password").select();
       } finally {
         button.disabled = false;
